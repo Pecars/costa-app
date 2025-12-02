@@ -160,7 +160,7 @@ if abs(suma_caletas - 100.0) > 1e-6 or abs(suma_puertos - 100.0) > 1e-6:
 else:
     canastas_ok = True
 
-st.markdown("### Mezcla HARD / MGMT por escenario y portafolio (HARD %, MGMT = 100 - HARD)")
+st.markdown("### 🚢 Mezcla Infraestrcutra / Gestión por escenario y portafolio (Porcentaje de infraestructura, Gestión = 100 - %infraestructura)")
 
 scenios_policies = ["BAU", "NDC", "Acelerado"]
 portafolios = ["Caletas", "Puertos estatales"]
@@ -182,7 +182,7 @@ for pol in scenios_policies:
         with cols[i]:
             val = default_mix.get((pol, port), 50)
             mix_hard[(pol, port)] = st.slider(
-                f"HARD % - {port}",
+                f"infraestructura % - {port}",
                 0, 100, int(val),
                 key=f"mix_{pol}_{port}"
             )
