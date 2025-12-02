@@ -51,10 +51,14 @@ fixed_downtime_pct = st.sidebar.slider("Reducción downtime (%)", 0, 100, 30)
 
 
 # ============================================================
-# 2. SUBIDA DE ARCHIVOS ARCLIM / SUPERFICIE
+# 2. ARCHIVOS DE ENTRADA (UPLOAD + FALLBACK A data/)
 # ============================================================
 
 st.header("📂 Archivos de entrada")
+
+st.markdown(
+    "Los archivos están previamente subidos, de todos modos, si existe una actualización de las cadenas de impacto, se pueden subir los archivos actualizados"
+)
 
 col_up1, col_up2 = st.columns(2)
 
@@ -78,13 +82,25 @@ file_puertos_sup = st.file_uploader(
     key="puertos_sup"
 )
 
+st.markdown(
+    """
+**
+"""
+)
+
 st.markdown("---")
+
+DATA_DIR = Path("data")
+DEFAULT_CAL_PATH = DATA_DIR / "ARCLIM_caletas_pescadores_costas_caletas.xlsx"
+DEFAULT_PUE_PATH = DATA_DIR / "ARCLIM_puertos_cbit_costas_puertos.xlsx"
+DEFAULT_PUE_SUP_PATH = DATA_DIR / "ARCLIM_puertos_cbit_costas_puertos_con_superficie.xlsx"
+
 
 # ============================================================
 # 3. CANASTAS HARD Y MIX HARD/MGMT (EDITABLES)
 # ============================================================
 
-st.header("🧺 Canastas HARD y mezcla HARD/MGMT")
+st.header(" Canastas")
 
 st.markdown("### Canastas HARD (porcentaje de participación, suma = 100% por portafolio)")
 
@@ -171,8 +187,9 @@ for pol in scenios_policies:
                 key=f"mix_{pol}_{port}"
             )
 
+
 # ============================================================
-# 4. DEFINICIÓN DE FUNCIONES (ADAPTADAS DE TUS SCRIPTS)
+# 4. FUNCIONES (ADAPTADAS DE TUS SCRIPTS)
 # ============================================================
 
 PRINT_LOGS = True
@@ -188,7 +205,7 @@ def normalize_0_1(s: pd.Series) -> pd.Series:
         return pd.Series(0.0, index=s.index)
     return (s.clip(lower=0) / vmax)
 
-def find_first_col(df: pd.DataFrame, names: list[str]) -> str | None:
+def find_first_col(df: pd.DataFrame, names):
     for n in names:
         if n in df.columns:
             return n
@@ -229,11 +246,11 @@ def compute_portafolio(
     region_col: str,
     comuna_col: str,
     risk_col: str,
-    expo_col: str | None = None,
-    sensi_col: str | None = None,
-    cap_col: str | None = None,
-    cap_exp_col: str | None = None,
-    risk_filter_col: str | None = None,
+    expo_col=None,
+    sensi_col=None,
+    cap_col=None,
+    cap_exp_col=None,
+    risk_filter_col=None,
 ):
     data = df.copy()
 
@@ -273,6 +290,7 @@ def compute_portafolio(
     n_total_elig = int(data_sorted["eligible_cov"].sum())
     target_frac = coverage_target
     n_target = int(math.ceil(target_frac * n_total_elig)) if n_total_elig > 0 else 0
+    n_total_sitios = n_total_elig  # para slide
 
     data_sorted["priorizado"] = 0
     if n_target > 0 and n_total_elig > 0:
@@ -339,7 +357,7 @@ def compute_portafolio(
     slide = pd.DataFrame([{
         "Escenario": scenario_name,
         "Portafolio": name,
-        "Sitios totales (riesgo>0)": n_total_sitios := n_total_elig,
+        "Sitios totales (riesgo>0)": n_total_sitios,
         "Priorizar (cobertura)": n_target,
         "% riesgo/downtime mitigado (min)":  round(pct_min*100, 1),
         "% riesgo/downtime mitigado (prom)": round(pct_mean*100, 1),
@@ -511,9 +529,8 @@ def run_esfuerzo(
             pue_prior_tabs, pue_reg_tabs, pue_all_tabs)
 
 
-# ================== COSTOS (VERSIÓN RESUMIDA) ==================
+# ================== COSTOS (RESUMIDO PARA INTERFAZ) ==================
 
-# Costos unitarios base (adaptado de tu script)
 COSTOS_HARD = {
     "seawall": {
         "moneda": "USD_per_m",
@@ -620,7 +637,8 @@ def basket_costs_m2(unit_df, basket, cost_scen="mean"):
     opex  = 0.0
     ciclos = []
     for medida, peso in basket.items():
-        if peso <= 0: continue
+        if peso <= 0: 
+            continue
         row = df[df["medida"] == medida].iloc[0]
         capex += peso * row["capex_CLP_per_m2"]
         opex  += peso * row["opex_CLP_per_m2_year"]
@@ -652,8 +670,6 @@ def per_m2_coeffs(cost_scen, unit_df, basket, r, T):
     pv_annual = pv_annual_coeff(T, r)
     pv_cycles = pv_cycles_coeff(hard_ciclos, r, T) * hard_capex_m2
     pv_hard_per_m2 = hard_capex_m2 + hard_opex_m2_year * pv_annual + pv_cycles
-
-    nom_cycles = 0.0  # no usamos nominal en VAC
 
     mgmt_capex_m2 = 5000.0
     mgmt_opex_m2_year = {"min": 1000.0, "mean": 2000.0, "max": 3000.0}[cost_scen]
@@ -709,7 +725,6 @@ def run_costos(
     base_year: int,
     end_year: int
 ):
-    # N sitios por escenario y portafolio (usamos n_objetivo_cobertura)
     policy_map = {
         "BAU": "BAU_2060",
         "NDC": "NDC_2060",
@@ -717,7 +732,6 @@ def run_costos(
     }
     unit_cost_df = calc_unit_costs_m2("mean")
 
-    # catálogo de puertos
     assert "NOM_Puerto" in puertos_sup_df.columns, "Falta NOM_Puerto en catálogo de superficie"
     assert "superficie" in puertos_sup_df.columns, "Falta superficie (ha) en catálogo de superficie"
     puertos_sup_df["Superficie_ha"] = pd.to_numeric(puertos_sup_df["superficie"], errors="coerce")
@@ -806,7 +820,6 @@ def run_costos(
     df_flows   = pd.concat(flows_all, ignore_index=True) if flows_all else pd.DataFrame()
     df_resumen = pd.DataFrame(resumen_rows)
 
-    # slide de costos muy simple
     slide_rows = []
     for _, r in df_resumen.iterrows():
         slide_rows.append({
@@ -884,25 +897,35 @@ run_button = st.button("▶️ Ejecutar modelo completo")
 
 if run_button:
 
-    # Validaciones
-    if file_caletas is None or file_puertos is None or file_puertos_sup is None:
-        st.error("Debes subir los tres archivos: caletas, puertos y catálogo de superficies de puertos.")
-        st.stop()
+    # ===== Cargar caletas =====
+    if file_caletas is not None:
+        cal_df = pd.read_excel(file_caletas, sheet_name="DATOS")
+    else:
+        if not DEFAULT_CAL_PATH.exists():
+            st.error("No se encontró archivo de caletas. Sube uno o deja el archivo en data/.")
+            st.stop()
+        cal_df = pd.read_excel(DEFAULT_CAL_PATH, sheet_name="DATOS")
+
+    # ===== Cargar puertos =====
+    if file_puertos is not None:
+        pue_df = pd.read_excel(file_puertos, sheet_name="DATOS")
+    else:
+        if not DEFAULT_PUE_PATH.exists():
+            st.error("No se encontró archivo de puertos. Sube uno o deja el archivo en data/.")
+            st.stop()
+        pue_df = pd.read_excel(DEFAULT_PUE_PATH, sheet_name="DATOS")
+
+    # ===== Cargar catálogo de superficie =====
+    if file_puertos_sup is not None:
+        pu_sup_df = pd.read_excel(file_puertos_sup, sheet_name="DATOS")
+    else:
+        if not DEFAULT_PUE_SUP_PATH.exists():
+            st.error("No se encontró el catálogo de superficie de puertos. Sube uno o deja el archivo en data/.")
+            st.stop()
+        pu_sup_df = pd.read_excel(DEFAULT_PUE_SUP_PATH, sheet_name="DATOS")
+
     if not canastas_ok:
         st.stop()
-
-    # Guardar archivos en disco con los nombres esperados (por si luego los quieres usar directo)
-    with open("ARCLIM_caletas_pescadores_costas_caletas.xlsx", "wb") as f:
-        f.write(file_caletas.getbuffer())
-    with open("ARCLIM_puertos_cbit_costas_puertos.xlsx", "wb") as f:
-        f.write(file_puertos.getbuffer())
-    with open("ARCLIM_puertos_cbit_costas_puertos_con_superficie.xlsx", "wb") as f:
-        f.write(file_puertos_sup.getbuffer())
-
-    # Leer en dataframes
-    cal_df = pd.read_excel(file_caletas, sheet_name="DATOS")
-    pue_df = pd.read_excel(file_puertos, sheet_name="DATOS")
-    pu_sup_df = pd.read_excel(file_puertos_sup, sheet_name="DATOS")
 
     # CFG de escenarios desde interfaz
     CFG = {
